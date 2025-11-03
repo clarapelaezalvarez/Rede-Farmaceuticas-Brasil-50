@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rede das 50 Maiores Farmacêuticas Brasileiras</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #7f8c8d;
+            margin-bottom: 25px;
+        }
+        .controls {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 25px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+        button {
+            padding: 12px 24px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+        button:hover {
+            background: #2980b9;
+            transform: translateY(-2px);
+        }
+        button.active {
+            background: #e74c3c;
+        }
+        .legend {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin: 25px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 10px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin: 5px;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            margin-right: 10px;
+            border-radius: 50%;
+            border: 2px solid white;
+        }
+        #network {
+            width: 100%;
+            height: 700px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            background: white;
+        }
+        .tooltip {
+            position: absolute;
+            padding: 15px;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            border-radius: 8px;
+            pointer-events: none;
+            font-size: 14px;
+            max-width: 300px;
+            z-index: 1000;
+        }
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 25px;
+            padding: 20px;
+            background: #2c3e50;
+            color: white;
+            border-radius: 10px;
+        }
+        .stat-item {
+            text-align: center;
+            padding: 15px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 8px;
+        }
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #3498db;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💊 Rede das 50 Maiores Farmacêuticas Brasileiras</h1>
+        <div class="subtitle">Análise de Conexões e Relacionamentos</div>
+        
+        <div class="controls">
+            <button onclick="filterNetwork('all')" class="active">Todas as Conexões</button>
+            <button onclick="filterNetwork('supply')">Cadeia de Suprimentos</button>
+            <button onclick="filterNetwork('partnership')">Parcerias</button>
+            <button onclick="filterNetwork('merger')">Fusões & Aquisições</button>
+            <button onclick="filterNetwork('distribution')">Distribuição</button>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #f1c40f;"></div>
+                <span>Farmácias & Drogarias</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #8e44ad;"></div>
+                <span>Laboratórios Farmacêuticos</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background-color: #7f8c8d;"></div>
+                <span>Distribuidoras</span>
+            </div>
+        </div>
+
+        <div id="network"></div>
+        
+        <div class="stats">
+            <div class="stat-item">
+                <div class="stat-value" id="total-companies">50</div>
+                <div>Empresas Mapeadas</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="total-connections">0</div>
+                <div>Conexões Identificadas</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="avg-connections">0</div>
+                <div>Média de Conexões</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="network-density">0</div>
+                <div>Densidade da Rede</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip"></div>
+
+    <script>
+        // Dados das 50 principais farmacêuticas
+        const companies = [
+            // Redes de Farmácias (Amarelo - #f1c40f)
+            {id: "RAIA DROGASIL", group: 1, revenue: 32, stores: 2600, type: "Rede Farmácias"},
+            {id: "DROGARIA PACHECO", group: 1, revenue: 28, stores: 1800, type: "Rede Farmácias"},
+            {id: "DROGARIA SÃO PAULO", group: 1, revenue: 25, stores: 1500, type: "Rede Farmácias"},
+            {id: "DROGASIL", group: 1, revenue: 22, stores: 1200, type: "Rede Farmácias"},
+            {id: "DROGARIA AGAFARMA", group: 1, revenue: 18, stores: 900, type: "Rede Farmácias"},
+            {id: "FARMÁCIA BELA VISTA", group: 1, revenue: 15, stores: 700, type: "Rede Farmácias"},
+            {id: "REDE DROGAMAIS", group: 1, revenue: 12, stores: 600, type: "Rede Farmácias"},
+            {id: "FARMÁCIA PAGUE MENOS", group: 1, revenue: 20, stores: 1100, type: "Rede Farmácias"},
+            {id: "DROGARIA VENANCIO", group: 1, revenue: 14, stores: 800, type: "Rede Farmácias"},
+            {id: "FARMÁCIA SANTOS", group: 1, revenue: 11, stores: 500, type: "Rede Farmácias"},
+            {id: "FARMÁCIA ARTEC", group: 1, revenue: 13, stores: 650, type: "Rede Farmácias"},
+            {id: "DROGARIA ESTRELA", group: 1, revenue: 9, stores: 450, type: "Rede Farmácias"},
+            {id: "FARMÁCIA POPULAR", group: 1, revenue: 16, stores: 750, type: "Rede Farmácias"},
+            {id: "DROGARIA BRASIL", group: 1, revenue: 10, stores: 550, type: "Rede Farmácias"},
+            {id: "FARMÁCIA ECONOMICA", group: 1, revenue: 8, stores: 400, type: "Rede Farmácias"},
+
+            // Laboratórios Farmacêuticos (Roxo - #8e44ad)
+            {id: "EUROFARMA", group: 2, revenue: 45, employees: 7000, type: "Laboratório"},
+            {id: "ACHE", group: 2, revenue: 38, employees: 6000, type: "Laboratório"},
+            {id: "HYPERA PHARMA", group: 2, revenue: 35, employees: 5500, type: "Laboratório"},
+            {id: "BIOLAB", group: 2, revenue: 28, employees: 4000, type: "Laboratório"},
+            {id: "CRISTÁLIA", group: 2, revenue: 25, employees: 3500, type: "Laboratório"},
+            {id: "UNIÃO QUÍMICA", group: 2, revenue: 22, employees: 3000, type: "Laboratório"},
+            {id: "BAYER BRASIL", group: 2, revenue: 85, employees: 5000, type: "Laboratório"},
+            {id: "NOVARTIS BRASIL", group: 2, revenue: 78, employees: 4500, type: "Laboratório"},
+            {id: "PFIZER BRASIL", group: 2, revenue: 72, employees: 4200, type: "Laboratório"},
+            {id: "ROCHE BRASIL", group: 2, revenue: 68, employees: 3800, type: "Laboratório"},
+            {id: "MERCK BRASIL", group: 2, revenue: 55, employees: 3200, type: "Laboratório"},
+            {id: "SANOFI BRASIL", group: 2, revenue: 62, employees: 3600, type: "Laboratório"},
+            {id: "GSK BRASIL", group: 2, revenue: 58, employees: 3400, type: "Laboratório"},
+            {id: "ASTRAZENECA BR", group: 2, revenue: 52, employees: 3100, type: "Laboratório"},
+            {id: "JOHNSON & JOHNSON", group: 2, revenue: 65, employees: 3700, type: "Laboratório"},
+            {id: "MEDLEY", group: 2, revenue: 30, employees: 2800, type: "Laboratório"},
+            {id: "TEUTO BRASILEIRO", group: 2, revenue: 18, employees: 2200, type: "Laboratório"},
+            {id: "LEGRAND", group: 2, revenue: 16, employees: 1900, type: "Laboratório"},
+            {id: "EMS", group: 2, revenue: 40, employees: 3300, type: "Laboratório"},
+            {id: "GEOLAB", group: 2, revenue: 14, employees: 1700, type: "Laboratório"},
+
+            // Distribuidoras (Cinza - #7f8c8d)
+            {id: "ALLIAR", group: 3, revenue: 15, coverage: "Nacional", type: "Distribuidora"},
+            {id: "PROFARMA", group: 3, revenue: 12, coverage: "Nacional", type: "Distribuidora"},
+            {id: "PANPHARMA", group: 3, revenue: 10, coverage: "Regional", type: "Distribuidora"},
+            {id: "EMBRADROGAS", group: 3, revenue: 8, coverage: "Regional", type: "Distribuidora"},
+            {id: "DISTRIBUIDORA BIOLAB", group: 3, revenue: 6, coverage: "Regional", type: "Distribuidora"},
+            {id: "DROGARIA VISION", group: 3, revenue: 5, coverage: "Local", type: "Distribuidora"},
+            {id: "FARMACON DIST", group: 3, revenue: 4, coverage: "Local", type: "Distribuidora"},
+            {id: "ACHE B2B", group: 3, revenue: 9, coverage: "Nacional", type: "Distribuidora"},
+            {id: "EUROFARMA DIST", group: 3, revenue: 11, coverage: "Nacional", type: "Distribuidora"},
+            {id: "HYPERA DIST", group: 3, revenue: 7, coverage: "Regional", type: "Distribuidora"}
+        ];
+
+        // Conexões entre farmacêuticas
+        const links = [
+            // Cadeia de suprimentos (Laboratórios -> Distribuidoras)
+            {source: "EUROFARMA", target: "ALLIAR", type: "supply", strength: 0.8},
+            {source: "EUROFARMA", target: "EUROFARMA DIST", type: "supply", strength: 0.9},
+            {source: "ACHE", target: "PROFARMA", type: "supply", strength: 0.7},
+            {source: "ACHE", target: "ACHE B2B", type: "supply", strength: 0.8},
+            {source: "HYPERA PHARMA", target: "PANPHARMA", type: "supply", strength: 0.6},
+            {source: "HYPERA PHARMA", target: "HYPERA DIST", type: "supply", strength: 0.7},
+            {source: "BIOLAB", target: "DISTRIBUIDORA BIOLAB", type: "supply", strength: 0.9},
+            {source: "BAYER BRASIL", target: "ALLIAR", type: "supply", strength: 0.5},
+            {source: "NOVARTIS BRASIL", target: "PROFARMA", type: "supply", strength: 0.6},
+            {source: "PFIZER BRASIL", target: "PANPHARMA", type: "supply", strength: 0.5},
+            {source: "ROCHE BRASIL", target: "EMBRADROGAS", type: "supply", strength: 0.4},
+            {source: "MERCK BRASIL", target: "DROGARIA VISION", type: "supply", strength: 0.3},
+            {source: "SANOFI BRASIL", target: "FARMACON DIST", type: "supply", strength: 0.4},
+            {source: "GSK BRASIL", target: "ALLIAR", type: "supply", strength: 0.5},
+            {source: "ASTRAZENECA BR", target: "PROFARMA", type: "supply", strength: 0.4},
+            {source: "JOHNSON & JOHNSON", target: "PANPHARMA", type: "supply", strength: 0.5},
+            {source: "MEDLEY", target: "EMBRADROGAS", type: "supply", strength: 0.6},
+            {source: "TEUTO BRASILEIRO", target: "DISTRIBUIDORA BIOLAB", type: "supply", strength: 0.5},
+            {source: "LEGRAND", target: "DROGARIA VISION", type: "supply", strength: 0.4},
+            {source: "EMS", target: "FARMACON DIST", type: "supply", strength: 0.5},
+            {source: "GEOLAB", target: "ACHE B2B", type: "supply", strength: 0.4},
+            
+            // Distribuição (Distribuidoras -> Farmácias)
+            {source: "ALLIAR", target: "RAIA DROGASIL", type: "distribution", strength: 0.8},
+            {source: "PROFARMA", target: "DROGARIA PACHECO", type: "distribution", strength: 0.7},
+            {source: "PANPHARMA", target: "DROGARIA SÃO PAULO", type: "distribution", strength: 0.6},
+            {source: "EMBRADROGAS", target: "DROGASIL", type: "distribution", strength: 0.5},
+            {source: "DISTRIBUIDORA BIOLAB", target: "FARMÁCIA BELA VISTA", type: "distribution", strength: 0.4},
+            {source: "DROGARIA VISION", target: "REDE DROGAMAIS", type: "distribution", strength: 0.3},
+            {source: "FARMACON DIST", target: "FARMÁCIA PAGUE MENOS", type: "distribution", strength: 0.4},
+            {source: "ACHE B2B", target: "DROGARIA VENANCIO", type: "distribution", strength: 0.5},
+            {source: "EUROFARMA DIST", target: "FARMÁCIA SANTOS", type: "distribution", strength: 0.6},
+            {source: "HYPERA DIST", target: "FARMÁCIA ARTEC", type: "distribution", strength: 0.4},
+            {source: "ALLIAR", target: "DROGARIA ESTRELA", type: "distribution", strength: 0.3},
+            {source: "PROFARMA", target: "FARMÁCIA POPULAR", type: "distribution", strength: 0.5},
+            {source: "PANPHARMA", target: "DROGARIA BRASIL", type: "distribution", strength: 0.4},
+            {source: "EMBRADROGAS", target: "FARMÁCIA ECONOMICA", type: "distribution", strength: 0.3},
+            
+            // Parcerias entre laboratórios
+            {source: "EUROFARMA", target: "NOVARTIS BRASIL", type: "partnership", strength: 0.4},
+            {source: "ACHE", target: "PFIZER BRASIL", type: "partnership", strength: 0.3},
+            {source: "HYPERA PHARMA", target: "MERCK BRASIL", type: "partnership", strength: 0.3},
+            {source: "BIOLAB", target: "SANOFI BRASIL", type: "partnership", strength: 0.4},
+            {source: "CRISTÁLIA", target: "ROCHE BRASIL", type: "partnership", strength: 0.3},
+            {source: "UNIÃO QUÍMICA", target: "GSK BRASIL", type: "partnership", strength: 0.2},
+            {source: "MEDLEY", target: "ASTRAZENECA BR", type: "partnership", strength: 0.3},
+            {source: "TEUTO BRASILEIRO", target: "JOHNSON & JOHNSON", type: "partnership", strength: 0.2},
+            {source: "EMS", target: "BAYER BRASIL", type: "partnership", strength: 0.4},
+            
+            // Fusões e aquisições
+            {source: "RAIA DROGASIL", target: "DROGASIL", type: "merger", strength: 0.9},
+            {source: "DROGARIA PACHECO", target: "FARMÁCIA BELA VISTA", type: "acquisition", strength: 0.6},
+            {source: "DROGARIA SÃO PAULO", target: "DROGARIA VENANCIO", type: "acquisition", strength: 0.5},
+            {source: "FARMÁCIA PAGUE MENOS", target: "FARMÁCIA SANTOS", type: "acquisition", strength: 0.4},
+            {source: "EUROFARMA", target: "EMBRADROGAS", type: "acquisition", strength: 0.7},
+            {source: "HYPERA PHARMA", target: "GEOLAB", type: "acquisition", strength: 0.6},
+            
+            // Alianças estratégicas entre redes
+            {source: "RAIA DROGASIL", target: "DROGARIA PACHECO", type: "partnership", strength: 0.2},
+            {source: "DROGARIA SÃO PAULO", target: "FARMÁCIA PAGUE MENOS", type: "partnership", strength: 0.3},
+            {source: "FARMÁCIA POPULAR", target: "DROGARIA BRASIL", type: "partnership", strength: 0.2}
+        ];
+
+        // Inicializar visualização
+        function initVisualization() {
+            const width = document.getElementById('network').clientWidth;
+            const height = document.getElementById('network').clientHeight;
+            
+            const svg = d3.select("#network")
+                .html("")
+                .append("svg")
+                .attr("width", width)
+                .attr("height", height);
+
+            const tooltip = d3.select(".tooltip");
+            
+            // Escala de cores
+            const colorScale = d3.scaleOrdinal()
+                .domain([1, 2, 3])
+                .range(["#f1c40f", "#8e44ad", "#7f8c8d"]);
+
+            // Atualizar estatísticas
+            function updateStats() {
+                const totalCompanies = companies.length;
+                const totalConnections = links.length;
+                const avgConnections = (totalConnections / totalCompanies).toFixed(1);
+                const density = ((2 * totalConnections) / (totalCompanies * (totalCompanies - 1))).toFixed(4);
+
+                document.getElementById('total-companies').textContent = totalCompanies;
+                document.getElementById('total-connections').textContent = totalConnections;
+                document.getElementById('avg-connections').textContent = avgConnections;
+                document.getElementById('network-density').textContent = density;
+            }
+
+            const simulation = d3.forceSimulation(companies)
+                .force("link", d3.forceLink(links).id(d => d.id).distance(d => 200 - (d.strength * 100)))
+                .force("charge", d3.forceManyBody().strength(-100))
+                .force("center", d3.forceCenter(width / 2, height / 2))
+                .force("collision", d3.forceCollide().radius(d => Math.max(8, Math.sqrt(d.revenue || d.stores || 10) * 0.6) + 5));
+
+            const g = svg.append("g");
+
+            const link = g.append("g")
+                .selectAll("line")
+                .data(links)
+                .enter().append("line")
+                .attr("class", "link")
+                .attr("stroke", d => {
+                    const colors = {
+                        "supply": "#e74c3c",
+                        "distribution": "#3498db", 
+                        "partnership": "#2ecc71",
+                        "merger": "#9b59b6",
+                        "acquisition": "#f39c12"
+                    };
+                    return colors[d.type] || "#95a5a6";
+                })
+                .attr("stroke-width", d => d.strength * 6)
+                .attr("stroke-opacity", 0.7);
+
+            const node = g.append("g")
+                .selectAll("circle")
+                .data(companies)
+                .enter().append("circle")
+                .attr("class", "node")
+                .attr("r", d => Math.max(8, Math.sqrt(d.revenue || d.stores || 10) * 0.6))
+                .attr("fill", d => colorScale(d.group))
+                .attr("stroke", "#fff")
+                .attr("stroke-width", 3)
+                .call(d3.drag()
+                    .on("start", dragstarted)
+                    .on("drag", dragged)
+                    .on("end", dragended));
+
+            const label = g.append("g")
+                .selectAll("text")
+                .data(companies)
+                .enter().append("text")
+                .text(d => d.id)
+                .attr("font-size", d => Math.max(10, Math.sqrt(d.revenue || d.stores || 10) * 0.4))
+                .attr("dx", 15)
+                .attr("dy", 4)
+                .attr("fill", "#2c3e50")
+                .attr("font-weight", "600");
+
+            node.on("mouseover", function(event, d) {
+                    link.attr("stroke-opacity", l => (l.source === d || l.target === d) ? 1 : 0.1);
+                    node.attr("opacity", n => isConnected(d, n) ? 1 : 0.2);
+                    label.attr("opacity", n => isConnected(d, n) ? 1 : 0.2);
+
+                    const connections = countConnections(d);
+                    tooltip.style("opacity", 1)
+                        .html(`
+                            <strong>${d.id}</strong><br>
+                            Tipo: ${d.type}<br>
+                            ${d.revenue ? `Receita: R$ ${d.revenue} bi<br>` : ''}
+                            ${d.stores ? `Lojas: ${d.stores}<br>` : ''}
+                            ${d.employees ? `Funcionários: ${d.employees}<br>` : ''}
+                            ${d.coverage ? `Cobertura: ${d.coverage}<br>` : ''}
+                            Setor: ${getGroupName(d.group)}<br>
+                            Conexões: ${connections}
+                        `);
+                })
+                .on("mousemove", function(event) {
+                    tooltip.style("left", (event.pageX + 15) + "px")
+                        .style("top", (event.pageY - 15) + "px");
+                })
+                .on("mouseout", function() {
+                    link.attr("stroke-opacity", 0.7);
+                    node.attr("opacity", 1);
+                    label.attr("opacity", 1);
+                    tooltip.style("opacity", 0);
+                });
+
+            simulation.on("tick", () => {
+                link.attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+
+                node.attr("cx", d => d.x)
+                    .attr("cy", d => d.y);
+
+                label.attr("x", d => d.x)
+                    .attr("y", d => d.y);
+            });
+
+            svg.call(d3.zoom()
+                .extent([[0, 0], [width, height]])
+                .scaleExtent([0.3, 4])
+                .on("zoom", ({transform}) => {
+                    g.attr("transform", transform);
+                }));
+
+            updateStats();
+        }
+
+        function filterNetwork(type) {
+            d3.selectAll("button").classed("active", false);
+            d3.select(`button[onclick="filterNetwork('${type}')"]`).classed("active", true);
+            
+            if (type === 'all') {
+                d3.selectAll(".link").style("display", "block");
+                d3.selectAll(".node").style("display", "block");
+                d3.selectAll("text").style("display", "block");
+            } else {
+                d3.selectAll(".link").style("display", l => l.type === type ? "block" : "none");
+                const connectedNodes = new Set();
+                links.forEach(l => {
+                    if (l.type === type) {
+                        connectedNodes.add(l.source);
+                        connectedNodes.add(l.target);
+                    }
+                });
+                d3.selectAll(".node").style("display", d => connectedNodes.has(d.id) ? "block" : "none");
+                d3.selectAll("text").style("display", d => connectedNodes.has(d.id) ? "block" : "none");
+            }
+        }
+
+        function dragstarted(event, d) {
+            if (!event.active) d3.forceSimulation().alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragended(event, d) {
+            if (!event.active) d3.forceSimulation().alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+
+        function isConnected(a, b) {
+            return links.some(l => 
+                (l.source === a && l.target === b) || 
+                (l.source === b && l.target === a)
+            );
+        }
+
+        function countConnections(node) {
+            return links.filter(l => l.source === node || l.target === node).length;
+        }
+
+        function getGroupName(group) {
+            const groups = {
+                1: "Farmácias & Drogarias",
+                2: "Laboratórios Farmacêuticos",
+                3: "Distribuidoras"
+            };
+            return groups[group] || "Outro";
+        }
+
+        window.addEventListener('load', initVisualization);
+        window.addEventListener('resize', initVisualization);
+    </script>
+</body>
+</html>
